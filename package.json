@@ -1,0 +1,37 @@
+{
+  "name": "multiturn",
+  "version": "0.1.0",
+  "description": "Playwright-style regression testing for AI agents and conversational flows",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "license": "MIT",
+  "keywords": [
+    "testing",
+    "ai",
+    "llm",
+    "agents",
+    "playwright",
+    "multi-turn",
+    "regression",
+    "conversational",
+    "qa",
+    "evaluation"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test",
+    "test:unit": "playwright test --project=unit"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^26.1.0",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "dist"
+  ]
+}
