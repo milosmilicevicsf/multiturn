@@ -1,5 +1,22 @@
-import { Adapter, AgentMessage, AgentResponse } from '../types';
+import { Adapter, AgentMessage, AgentResponse, ToolCall } from '../types';
 import { describeBody, errorMessage } from '../internal/errors';
+import { postJson } from '../internal/transport';
+
+/** Boundary check for tool calls passed through from a user's parseResponse. */
+function isToolCallArray(value: unknown): value is ToolCall[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (call: unknown) =>
+        typeof call === 'object' &&
+        call !== null &&
+        typeof (call as ToolCall).name === 'string' &&
+        typeof (call as ToolCall).arguments === 'object' &&
+        (call as ToolCall).arguments !== null &&
+        !Array.isArray((call as ToolCall).arguments)
+    )
+  );
+}
 
 export interface HttpAgentOptions {
   /** Endpoint of the agent under test. */
@@ -15,13 +32,25 @@ export interface HttpAgentOptions {
    * Default: expects `{ reply: string, events?: AgentEvent[] }`.
    */
   parseResponse?: (body: unknown) => AgentResponse;
+  /** Per-attempt request timeout in ms; resets fresh on every retry. Default 30 000. */
   timeoutMs?: number;
+  /** Retry attempts beyond the first try, for 429/5xx/network failures. Default 2. */
+  retries?: number;
+  /** Base delay in ms for full-jitter exponential backoff between retries. Default 250. */
+  retryDelayMs?: number;
 }
 
 /**
  * Tests a real agent behind an HTTP endpoint — a chatbot API,
  * a contact-center bot, an internal agent service. This is the
  * primary adapter: multiturn tests YOUR agent, not just a model.
+ *
+ *   const adapter = httpAgent({
+ *     url: 'https://staging.example.com/api/chat',
+ *     buildRequest: (messages) => ({ history: messages }),
+ *     parseResponse: (body) => ({ reply: (body as MyShape).answer }),
+ *     retries: 3,
+ *   });
  */
 export function httpAgent(options: HttpAgentOptions): Adapter {
   const {
@@ -29,7 +58,9 @@ export function httpAgent(options: HttpAgentOptions): Adapter {
     headers = {},
     buildRequest = (messages) => ({ messages }),
     parseResponse = (body) => body as AgentResponse,
-    timeoutMs = 30_000,
+    timeoutMs,
+    retries,
+    retryDelayMs,
   } = options;
 
   return {
@@ -48,17 +79,15 @@ export function httpAgent(options: HttpAgentOptions): Adapter {
         );
       }
 
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...headers },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(timeoutMs),
+      const { body, attempts, retriedErrors } = await postJson({
+        url,
+        headers,
+        body: requestBody,
+        brand: 'httpAgent',
+        timeoutMs,
+        retries,
+        retryDelayMs,
       });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(`multiturn httpAgent: ${res.status} ${res.statusText} from ${url}\n${text}`);
-      }
-      const body = await res.json();
 
       let parsed: AgentResponse;
       try {
@@ -76,8 +105,19 @@ export function httpAgent(options: HttpAgentOptions): Adapter {
             `Adjust your parseResponse to map the API's body to { reply, events }. Actual body: ${describeBody(body)}`
         );
       }
+      if (parsed.toolCalls !== undefined && !isToolCallArray(parsed.toolCalls)) {
+        throw new Error(
+          'multiturn httpAgent: expected "toolCalls" from parseResponse to be an array of ' +
+            `{ name: string, arguments: object }, got ${describeBody(parsed.toolCalls)}. ` +
+            `Adjust your parseResponse, or omit toolCalls. Actual body: ${describeBody(body)}`
+        );
+      }
 
-      return { ...parsed, raw: body, meta: { latencyMs: Date.now() - started, ...parsed.meta } };
+      return {
+        ...parsed,
+        raw: body,
+        meta: { latencyMs: Date.now() - started, attempts, retriedErrors, ...parsed.meta },
+      };
     },
   };
 }

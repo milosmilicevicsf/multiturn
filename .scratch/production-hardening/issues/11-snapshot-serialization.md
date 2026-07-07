@@ -1,6 +1,6 @@
 # 11. Conversation.snapshot() serialization
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -44,3 +44,7 @@ interface ConversationSnapshot {
 ## Blocked by
 
 - 08 (ToolCall core + Conversation methods)
+
+## Comments
+
+**2026-07-07 (agent):** Conversation.snapshot() added (pure, synchronous); ConversationSnapshot/ConversationSnapshotTurn exported from src/types.ts; SNAPSHOT_SCHEMA_VERSION = 1 in src/conversation.ts; meta/raw excluded by construction. Covered by "Conversation snapshot serialization" in tests/conversation.spec.ts. All acceptance criteria verified.

@@ -1,6 +1,6 @@
 # 09. openaiAgent: tool-call parsing
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -32,3 +32,7 @@ into the shared `ToolCall[]` shape from issue 08.
 
 - 08 (ToolCall core + Conversation methods)
 - 06 (provider adapter retry/timeout)
+
+## Comments
+
+**2026-07-07 (agent):** openaiAgent parses native tool_calls (parallel supported) via parseToolCalls() in src/adapters/openai.ts, JSON-parsing arguments into objects; malformed JSON throws naming the tool and including the raw string; null content on a pure tool-call turn yields reply "" instead of a shape error. Covered by "openaiAgent tool-call parsing" in tests/openai-agent.spec.ts. All acceptance criteria verified.

@@ -1,6 +1,6 @@
 # Production Hardening: Unit Tests, Retry/Backoff, Tool Calls, Snapshots, Docs
 
-Status: ready-for-agent
+Status: resolved (all 15 issues shipped and verified, 2026-07-07)
 
 ## Problem Statement
 

@@ -1,6 +1,6 @@
 # 08. ToolCall type + Conversation.toolCalls()/lastToolCalls() + httpAgent passthrough
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -47,3 +47,7 @@ export interface ToolCall {
 
 - 02 (Conversation atomicity + tests)
 - 03 (httpAgent error handling + tests)
+
+## Comments
+
+**2026-07-07 (agent):** ToolCall exported from src/types.ts; AgentResponse.toolCalls added; Conversation gains toolCalls()/lastToolCalls() mirroring events()/lastEvents() including the no-turns error; httpAgent validates passthrough shape at the boundary (isToolCallArray in src/adapters/http.ts); AgentEvent JSDoc no longer cites tool calls. Covered in tests/conversation.spec.ts ("Conversation tool calls") and tests/http-agent.spec.ts ("httpAgent tool-call passthrough"). All acceptance criteria verified.

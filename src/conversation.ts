@@ -1,4 +1,15 @@
-import { Adapter, AgentEvent, AgentMessage, AgentResponse, ConversationOptions } from './types';
+import {
+  Adapter,
+  AgentEvent,
+  AgentMessage,
+  AgentResponse,
+  ConversationOptions,
+  ConversationSnapshot,
+  ToolCall,
+} from './types';
+
+/** Version written into every snapshot file; bumped on breaking format changes. */
+export const SNAPSHOT_SCHEMA_VERSION = 1;
 
 /**
  * A stateful multi-turn conversation against a system under test.
@@ -9,6 +20,7 @@ export class Conversation {
   private readonly adapter: Adapter;
   private messages: AgentMessage[] = [];
   private collectedEvents: AgentEvent[] = [];
+  private collectedToolCalls: ToolCall[] = [];
   private responses: AgentResponse[] = [];
 
   constructor(options: ConversationOptions) {
@@ -36,6 +48,9 @@ export class Conversation {
     if (response.events?.length) {
       this.collectedEvents.push(...response.events);
     }
+    if (response.toolCalls?.length) {
+      this.collectedToolCalls.push(...response.toolCalls);
+    }
     this.responses.push(response);
     return response;
   }
@@ -61,6 +76,17 @@ export class Conversation {
     return last.events ? [...last.events] : [];
   }
 
+  /** All tool calls the agent made so far, across every turn. */
+  toolCalls(): ToolCall[] {
+    return [...this.collectedToolCalls];
+  }
+
+  /** Tool calls made on the most recent turn only. Empty if that turn made none. */
+  lastToolCalls(): ToolCall[] {
+    const last = this.lastResponse();
+    return last.toolCalls ? [...last.toolCalls] : [];
+  }
+
   private lastResponse(): AgentResponse {
     const last = this.responses[this.responses.length - 1];
     if (!last) throw new Error('multiturn: no turns have been sent yet — call convo.user() first.');
@@ -71,8 +97,37 @@ export class Conversation {
   transcript(): AgentMessage[] {
     return [...this.messages];
   }
+
+  /**
+   * A deterministic serialization of this run so far — pure and
+   * synchronous, no file/diff/judge knowledge. `meta` and `raw` are
+   * excluded by construction: both vary run-to-run (latency, retry
+   * attempts, provider request IDs) independent of agent behavior.
+   * Compare against a recorded run with `toMatchConversationSnapshot()`.
+   */
+  snapshot(): ConversationSnapshot {
+    const system = this.messages.find((m) => m.role === 'system')?.content;
+    const userMessages = this.messages.filter((m) => m.role === 'user');
+    return {
+      schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+      ...(system !== undefined ? { system } : {}),
+      turns: this.responses.map((response, i) => ({
+        user: userMessages[i]?.content ?? '',
+        reply: response.reply,
+        events: response.events ? [...response.events] : [],
+        toolCalls: response.toolCalls ? [...response.toolCalls] : [],
+      })),
+    };
+  }
 }
 
+/**
+ * Starts a stateful multi-turn conversation against an adapter.
+ *
+ *   const convo = conversation({ adapter: httpAgent({ url: process.env.AGENT_URL! }) });
+ *   await convo.user('I want to cancel my order.');
+ *   pwExpect(convo.lastReply()).toContain('order');
+ */
 export function conversation(options: ConversationOptions): Conversation {
   return new Conversation(options);
 }

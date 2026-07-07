@@ -1,6 +1,6 @@
 # 06. openaiAgent/anthropicAgent: retry/backoff + timeoutMs
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -35,3 +35,7 @@ wiring jobs once the helper exists.
 
 - 05 (shared retry helper + httpAgent retry)
 - 04 (provider adapter validation + tests)
+
+## Comments
+
+**2026-07-07 (agent):** openaiAgent and anthropicAgent rewired onto src/internal/transport.ts; retries/retryDelayMs/timeoutMs added to both option types (timeout resets per attempt), meta gains attempts/retriedErrors. Covered by the retry/backoff/timeout describes in tests/openai-agent.spec.ts and tests/anthropic-agent.spec.ts, including the slow-then-fast per-attempt timeout reset test. All acceptance criteria verified; typecheck + test:unit green.

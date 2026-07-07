@@ -10,10 +10,14 @@ export type { MockHandler } from './adapters/mock';
 export { judge } from './judge/judge';
 export type { JudgeOptions, JudgeVerdict, JudgeConfig } from './judge/judge';
 export { expect } from './matchers';
+export type { ConversationSnapshotOptions } from './matchers';
 export type {
   Adapter,
   AgentEvent,
   AgentMessage,
   AgentResponse,
   ConversationOptions,
+  ConversationSnapshot,
+  ConversationSnapshotTurn,
+  ToolCall,
 } from './types';

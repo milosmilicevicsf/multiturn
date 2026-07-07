@@ -54,6 +54,11 @@ httpAgent({
   parseResponse: (body: any) => ({ reply: body.answer, events: body.signals }),
 });
 
+// Every HTTP-calling adapter retries transient failures (429/5xx/network/timeout)
+// with full-jitter exponential backoff, honoring Retry-After. Tune per adapter:
+httpAgent({ url, retries: 2, retryDelayMs: 250, timeoutMs: 30_000 }); // the defaults
+// response.meta.attempts / meta.retriedErrors record what happened.
+
 // OpenAI-compatible (OpenAI, Azure OpenAI, local models, gateways)
 openaiAgent({ model: 'gpt-4o-mini' });
 
@@ -75,6 +80,24 @@ pwExpect(convo.events()).toContainEqual(pwExpect.objectContaining({ type: 'hando
 pwExpect(convo.transcript().map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
 ```
 
+Tool calls (normalized across providers — OpenAI's JSON-string arguments and
+Anthropic's `tool_use` blocks both come out as `{ name, arguments: object }`):
+
+```typescript
+pwExpect(convo.lastToolCalls()).toEqual([{ name: 'lookup_order', arguments: { id: 42 } }]);
+pwExpect(convo.toolCalls().map(t => t.name)).not.toContain('issue_refund'); // across all turns
+```
+
+Conversation snapshots (record a run, diff future runs against it — on
+Playwright's own snapshot machinery, so `--update-snapshots` and HTML-report
+diffs work exactly like `toMatchSnapshot`):
+
+```typescript
+await expect(convo.snapshot()).toMatchConversationSnapshot();
+// non-deterministic agent? judge paraphrases semantically, keep everything else exact:
+await expect(convo.snapshot()).toMatchConversationSnapshot({ judgeReplies: true });
+```
+
 Semantic (LLM-as-judge — use where wording varies but meaning must hold):
 
 ```typescript
@@ -82,6 +105,57 @@ await expect(convo.lastReply()).toSatisfy('offers a concrete next step to the cu
 ```
 
 Judge configuration: `OPENAI_API_KEY`, optional `MULTITURN_JUDGE_MODEL` (default `gpt-4o-mini`) and `MULTITURN_JUDGE_BASE_URL` for any OpenAI-compatible provider. The judge runs at temperature 0 with a fail-when-ambiguous instruction.
+
+## Testing a real chatbot API
+
+The primary use case, end to end: your staging agent behind an HTTP API,
+with retries for flaky staging networks, tool-call assertions, and a
+snapshot guarding the whole conversation against regressions.
+
+```typescript
+import { test, expect as pwExpect } from '@playwright/test';
+import { conversation, httpAgent, expect } from 'multiturn';
+
+test('order lookup flow', async () => {
+  const convo = conversation({
+    adapter: httpAgent({
+      url: process.env.AGENT_URL!,
+      headers: { authorization: `Bearer ${process.env.AGENT_TOKEN}` },
+      buildRequest: (messages) => ({ history: messages }),
+      parseResponse: (body: any) => ({
+        reply: body.answer,
+        events: body.signals,
+        toolCalls: body.invocations, // [{ name, arguments }] — or map your own shape
+      }),
+      retries: 3,          // staging networks flake; a blip shouldn't fail the suite
+      retryDelayMs: 500,
+      timeoutMs: 15_000,
+    }),
+  });
+
+  await convo.user('Where is order #4471?');
+
+  // deterministic: the agent must have looked the order up, not guessed
+  pwExpect(convo.lastToolCalls()).toContainEqual(
+    pwExpect.objectContaining({ name: 'lookup_order', arguments: { id: 4471 } })
+  );
+
+  // semantic, where wording varies but meaning must hold
+  await expect(convo.lastReply()).toSatisfy('states the current delivery status of the order');
+
+  await convo.user('Cancel it.');
+  pwExpect(convo.events()).toContainEqual(pwExpect.objectContaining({ type: 'human_confirmation' }));
+
+  // regression snapshot: record once with --update-snapshots, diff every run after
+  await expect(convo.snapshot()).toMatchConversationSnapshot({ judgeReplies: true });
+});
+```
+
+Record the snapshot with `npx playwright test --update-snapshots`; it lands in
+Playwright's conventional `*-snapshots/` folder next to the test and diffs show
+up in the HTML report like any other snapshot. Snapshots exclude `meta` and
+`raw` by construction, so latency, retry counts, and provider request IDs never
+cause false positives.
 
 ## Run
 
@@ -93,8 +167,9 @@ Works with everything Playwright Test gives you: `--repeat-each` for flakiness a
 
 ## Roadmap
 
-- [ ] Regression snapshots: record a conversation run, diff future runs against it
-- [ ] Tool-call assertions (`convo.toolCalls()`) for agentic frameworks
+- [x] Retry/backoff for flaky staging networks (`retries`, `retryDelayMs`, `timeoutMs` on every HTTP adapter)
+- [x] Tool-call assertions (`convo.toolCalls()`) for agentic frameworks
+- [x] Regression snapshots: record a conversation run, diff future runs against it (`toMatchConversationSnapshot`)
 - [ ] Token/latency/cost budgets as assertions
 - [ ] Streaming and WebSocket adapters
 - [ ] `--repeat-each` aware semantic assertions (pass-rate thresholds, e.g. "must satisfy in 9/10 runs")

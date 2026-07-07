@@ -60,7 +60,10 @@ test.describe('judge', () => {
     server.respond({ status: 500, body: { error: 'boom' } });
 
     await expect(
-      judge({ rubric: 'apologizes', text: 'Sorry!' }, { apiKey: 'sk-test', baseUrl: server.baseUrl })
+      judge(
+        { rubric: 'apologizes', text: 'Sorry!' },
+        { apiKey: 'sk-test', baseUrl: server.baseUrl, retries: 0 }
+      )
     ).rejects.toThrow(/multiturn judge: 500/);
   });
 
@@ -72,5 +75,73 @@ test.describe('judge', () => {
     } finally {
       if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
     }
+  });
+});
+
+test.describe('judge retry/backoff', () => {
+  const config = (server: { baseUrl: string }) => ({
+    apiKey: 'sk-test',
+    baseUrl: server.baseUrl,
+    retryDelayMs: 1,
+  });
+
+  test('retries a 429 and a 5xx, then returns the verdict', async ({ server }) => {
+    server.respond(
+      { status: 429 },
+      { status: 500 },
+      { body: verdictResponse('{"pass": true, "reason": "ok"}') }
+    );
+
+    const verdict = await judge({ rubric: 'apologizes', text: 'Sorry!' }, config(server));
+
+    expect(verdict).toEqual({ pass: true, reason: 'ok' });
+    expect(server.requests).toHaveLength(3);
+  });
+
+  test('does not retry a non-429 4xx', async ({ server }) => {
+    server.respond({ status: 401, body: { error: 'bad key' } });
+
+    await expect(
+      judge({ rubric: 'apologizes', text: 'Sorry!' }, config(server))
+    ).rejects.toThrow(/multiturn judge: 401/);
+    expect(server.requests).toHaveLength(1);
+  });
+
+  test('does not retry an unparseable verdict — a model-output problem, not a transport one', async ({
+    server,
+  }) => {
+    server.respond({ body: verdictResponse('I refuse to answer in JSON.') });
+
+    await expect(
+      judge({ rubric: 'apologizes', text: 'Sorry!' }, config(server))
+    ).rejects.toThrow(/could not parse verdict/);
+    expect(server.requests).toHaveLength(1);
+  });
+
+  test('retries network failures and brands the final error', async () => {
+    await expect(
+      judge(
+        { rubric: 'apologizes', text: 'Sorry!' },
+        { apiKey: 'sk-test', baseUrl: 'http://127.0.0.1:9', retryDelayMs: 1 }
+      )
+    ).rejects.toThrow(/multiturn judge: request to .* failed after 3 attempts/);
+  });
+
+  test('retries defaults to 2: three attempts before giving up', async ({ server }) => {
+    server.respond({ status: 503 }, { status: 503 }, { status: 503 });
+
+    await expect(
+      judge({ rubric: 'apologizes', text: 'Sorry!' }, config(server))
+    ).rejects.toThrow(/multiturn judge: 503.*after 3 attempts/);
+    expect(server.requests).toHaveLength(3);
+  });
+
+  test('retries: 0 disables retrying entirely', async ({ server }) => {
+    server.respond({ status: 503 }, { body: verdictResponse('{"pass": true, "reason": "ok"}') });
+
+    await expect(
+      judge({ rubric: 'apologizes', text: 'Sorry!' }, { ...config(server), retries: 0 })
+    ).rejects.toThrow(/multiturn judge: 503/);
+    expect(server.requests).toHaveLength(1);
   });
 });

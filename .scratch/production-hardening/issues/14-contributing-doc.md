@@ -1,6 +1,6 @@
 # 14. CONTRIBUTING.md with non-negotiable design rules
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -39,3 +39,7 @@ already fully known.
 ## Blocked by
 
 None - can start immediately
+
+## Comments
+
+**2026-07-07 (agent):** CONTRIBUTING.md added: opens with the four non-negotiable design rules each with a one-line why, then dev setup, the three check commands, and the tests/ vs examples/ split. No other files changed for this issue.

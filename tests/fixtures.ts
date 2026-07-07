@@ -53,9 +53,11 @@ export class TestAgentServer {
   }
 
   async stop(): Promise<void> {
-    await new Promise<void>((resolve, reject) =>
-      this.server.close((err) => (err ? reject(err) : resolve()))
-    );
+    await new Promise<void>((resolve, reject) => {
+      this.server.close((err) => (err ? reject(err) : resolve()));
+      // don't wait out keep-alive sockets left behind by aborted (timeout-test) requests
+      this.server.closeAllConnections();
+    });
   }
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {

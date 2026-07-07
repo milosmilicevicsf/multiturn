@@ -1,6 +1,6 @@
 # 12. toMatchConversationSnapshot() matcher (exact-match)
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -43,3 +43,7 @@ await expect(convo.snapshot()).toMatchConversationSnapshot();
 ## Blocked by
 
 - 11 (Conversation.snapshot() serialization)
+
+## Comments
+
+**2026-07-07 (agent):** toMatchConversationSnapshot() added to the extended expect in src/matchers/index.ts, delegating comparison/recording to Playwright's own toMatchSnapshot (per ADR-0001): conventional snapshot paths, --update-snapshots, and report diffs all native. schemaVersion checked before comparison with a clear re-record error. Covered by tests/snapshot-matcher.spec.ts, including a nested child Playwright run proving the real --update-snapshots recording workflow. Gotcha found: a nested Playwright run must set an explicit outputDir or it resolves the repo's test-results and clears the parent run's output. All acceptance criteria verified.

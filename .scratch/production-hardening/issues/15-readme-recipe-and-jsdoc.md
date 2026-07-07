@@ -1,6 +1,6 @@
 # 15. README "Testing a real chatbot API" recipe + JSDoc on every public function
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -32,3 +32,7 @@ issues.
 - 09 (openaiAgent tool-call parsing)
 - 10 (anthropicAgent tool-call parsing)
 - 13 (judgeReplies semantic tolerance)
+
+## Comments
+
+**2026-07-07 (agent):** README gains the "Testing a real chatbot API" recipe (retries + tool-call assertion + judgeReplies snapshot), tool-call and snapshot subsections under Assertions, retry defaults under Adapters, and a Roadmap with retries/tool calls/snapshots checked off. JSDoc usage examples added to conversation(), httpAgent, openaiAgent, anthropicAgent, mockAgent, and judge (expect already had one). Typecheck green.

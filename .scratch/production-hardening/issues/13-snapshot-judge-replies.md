@@ -1,6 +1,6 @@
 # 13. judgeReplies semantic tolerance for snapshot replies
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -40,3 +40,7 @@ await expect(convo.snapshot()).toMatchConversationSnapshot({ judgeReplies: true 
 ## Blocked by
 
 - 12 (toMatchConversationSnapshot matcher, exact-match)
+
+## Comments
+
+**2026-07-07 (agent):** judgeReplies option added; internal judgeReplyEquivalence() mode in src/judge/judge.ts (temperature 0, fail-when-ambiguous, {"equivalent": boolean} verdict). Equivalent replies are substituted with the saved text pre-diff; non-equivalent replies keep the divergent text so Playwright's diff shows it. Non-reply fields always exact-match. Covered by the judgeReplies describe in tests/snapshot-matcher.spec.ts against a scripted judge endpoint. All acceptance criteria verified.

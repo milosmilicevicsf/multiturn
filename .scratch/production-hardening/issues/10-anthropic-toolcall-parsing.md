@@ -1,6 +1,6 @@
 # 10. anthropicAgent: tool-call parsing
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -25,3 +25,7 @@ shape.
 
 - 08 (ToolCall core + Conversation methods)
 - 06 (provider adapter retry/timeout)
+
+## Comments
+
+**2026-07-07 (agent):** anthropicAgent extracts tool_use blocks into ToolCall[] (input is already an object, no parse-failure path); text-block reply extraction unaffected; toolCalls omitted when no tool_use blocks. Covered by "anthropicAgent tool-call parsing" in tests/anthropic-agent.spec.ts. All acceptance criteria verified.

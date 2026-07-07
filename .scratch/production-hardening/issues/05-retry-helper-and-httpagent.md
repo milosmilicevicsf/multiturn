@@ -1,6 +1,6 @@
 # 05. Shared retry helper + httpAgent retry/backoff
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -45,3 +45,7 @@ integration into `httpAgent`. This is the module every other adapter
 ## Blocked by
 
 - 03 (httpAgent error handling + tests)
+
+## Comments
+
+**2026-07-07 (agent):** Implemented via the approved internal transport module (src/internal/transport.ts): postJson() owns fetch, per-attempt timeout, 429/5xx/network retry with full-jitter backoff (10s cap), Retry-After on 429, error branding, and attempts/retriedErrors. httpAgent rewired on top; retries/retryDelayMs added to HttpAgentOptions. Covered by the "httpAgent retry/backoff" describe in tests/http-agent.spec.ts (429/500/400/exhaustion/Retry-After/configurability/network+timeout branding). All acceptance criteria verified; typecheck + test:unit green.

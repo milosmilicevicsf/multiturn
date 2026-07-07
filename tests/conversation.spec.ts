@@ -100,6 +100,122 @@ test.describe('Conversation replies and events', () => {
   });
 });
 
+test.describe('Conversation tool calls', () => {
+  test('toolCalls() accumulates across turns; lastToolCalls() is the latest turn only', async () => {
+    let turn = 0;
+    const script = [
+      { reply: 'one', toolCalls: [{ name: 'lookup_order', arguments: { id: 42 } }] },
+      { reply: 'two' },
+      {
+        reply: 'three',
+        toolCalls: [
+          { name: 'issue_refund', arguments: { amount: 10 } },
+          { name: 'notify_agent', arguments: {} },
+        ],
+      },
+    ];
+    const convo = conversation({ adapter: mockAgent(() => script[turn++]) });
+    await convo.user('a');
+    await convo.user('b');
+    await convo.user('c');
+
+    expect(convo.toolCalls()).toEqual([
+      { name: 'lookup_order', arguments: { id: 42 } },
+      { name: 'issue_refund', arguments: { amount: 10 } },
+      { name: 'notify_agent', arguments: {} },
+    ]);
+    expect(convo.lastToolCalls()).toEqual([
+      { name: 'issue_refund', arguments: { amount: 10 } },
+      { name: 'notify_agent', arguments: {} },
+    ]);
+  });
+
+  test('lastToolCalls() returns [] for a turn that made no tool calls', async () => {
+    const convo = conversation({ adapter: mockAgent(() => 'plain reply') });
+    await convo.user('a');
+    expect(convo.lastToolCalls()).toEqual([]);
+    expect(convo.toolCalls()).toEqual([]);
+  });
+
+  test('lastToolCalls() throws the same error as lastReply() before any turn', () => {
+    const convo = conversation({ adapter: mockAgent(() => 'hi') });
+    expect(() => convo.lastToolCalls()).toThrow(/no turns have been sent yet.*convo\.user\(\)/);
+  });
+});
+
+test.describe('Conversation snapshot serialization', () => {
+  test('returns schemaVersion 1 and one turn entry per user() call', async () => {
+    let turn = 0;
+    const script = [
+      { reply: 'first reply', events: [{ type: 'escalation' }] },
+      { reply: 'second reply', toolCalls: [{ name: 'lookup_order', arguments: { id: 42 } }] },
+    ];
+    const convo = conversation({ adapter: mockAgent(() => script[turn++]) });
+    await convo.user('question one');
+    await convo.user('question two');
+
+    expect(convo.snapshot()).toEqual({
+      schemaVersion: 1,
+      turns: [
+        { user: 'question one', reply: 'first reply', events: [{ type: 'escalation' }], toolCalls: [] },
+        {
+          user: 'question two',
+          reply: 'second reply',
+          events: [],
+          toolCalls: [{ name: 'lookup_order', arguments: { id: 42 } }],
+        },
+      ],
+    });
+  });
+
+  test('never includes meta or raw, even when the adapter returned them', async () => {
+    const convo = conversation({
+      adapter: mockAgent(() => ({
+        reply: 'hi',
+        raw: { requestId: 'req_123' },
+        meta: { latencyMs: 87, attempts: 2 },
+      })),
+    });
+    await convo.user('hello');
+
+    const serialized = JSON.stringify(convo.snapshot());
+    expect(serialized).not.toContain('meta');
+    expect(serialized).not.toContain('raw');
+    expect(serialized).not.toContain('req_123');
+    expect(serialized).not.toContain('latencyMs');
+  });
+
+  test('per-turn events and toolCalls match what lastEvents()/lastToolCalls() reported', async () => {
+    let turn = 0;
+    const script = [
+      { reply: 'one', events: [{ type: 'handoff' }], toolCalls: [{ name: 'a_tool', arguments: {} }] },
+      { reply: 'two' },
+    ];
+    const convo = conversation({ adapter: mockAgent(() => script[turn++]) });
+
+    await convo.user('a');
+    const firstEvents = convo.lastEvents();
+    const firstToolCalls = convo.lastToolCalls();
+    await convo.user('b');
+
+    const snapshot = convo.snapshot();
+    expect(snapshot.turns[0].events).toEqual(firstEvents);
+    expect(snapshot.turns[0].toolCalls).toEqual(firstToolCalls);
+    expect(snapshot.turns[1].events).toEqual(convo.lastEvents());
+    expect(snapshot.turns[1].toolCalls).toEqual(convo.lastToolCalls());
+  });
+
+  test('includes system at the top level only when configured', async () => {
+    const withSystem = conversation({ adapter: mockAgent(() => 'hi'), system: 'be terse' });
+    await withSystem.user('hello');
+    expect(withSystem.snapshot().system).toBe('be terse');
+
+    const withoutSystem = conversation({ adapter: mockAgent(() => 'hi') });
+    await withoutSystem.user('hello');
+    expect(withoutSystem.snapshot()).not.toHaveProperty('system');
+  });
+});
+
 test.describe('Conversation turn atomicity', () => {
   /** Fails on the first send, succeeds afterwards. */
   const flakyAgent = () => {

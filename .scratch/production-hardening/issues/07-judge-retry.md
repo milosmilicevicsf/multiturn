@@ -1,6 +1,6 @@
 # 07. judge: retry/backoff
 
-Status: ready-for-agent
+Status: resolved
 
 ## Parent
 
@@ -32,3 +32,7 @@ one.
 
 - 05 (shared retry helper + httpAgent retry)
 - 04 (provider adapter validation + tests)
+
+## Comments
+
+**2026-07-07 (agent):** judge() rewired onto src/internal/transport.ts; JudgeConfig gains retries/retryDelayMs (judge also gains the transport's default 30s per-attempt timeout). Unparseable-verdict errors are thrown after transport succeeds, so they are never retried. Covered by the "judge retry/backoff" describe in tests/judge.spec.ts and the transient-failure toSatisfy test in tests/matchers.spec.ts. All acceptance criteria verified.

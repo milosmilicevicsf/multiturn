@@ -3,3 +3,5 @@ dist/
 test-results/
 playwright-report/
 .env
+# runtime-seeded snapshot files from the matcher's own tests
+tests/snapshot-matcher.spec.ts-snapshots/

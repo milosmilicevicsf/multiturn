@@ -51,6 +51,21 @@ test.describe('toSatisfy', () => {
     fixtureExpect(message).toContain('passed but was negated');
   });
 
+  test('resolves normally when a transient judge failure is retried into a success', async ({ server }) => {
+    server.respond(
+      { status: 503 },
+      { body: verdictResponse('{"pass": true, "reason": "apology present"}') }
+    );
+
+    await multiturnExpect('We sincerely apologize.').toSatisfy('apologizes to the customer', {
+      apiKey: 'sk-test',
+      baseUrl: server.baseUrl,
+      retryDelayMs: 1,
+    });
+
+    fixtureExpect(server.requests).toHaveLength(2);
+  });
+
   test('rejects non-string input with a pointer to convo.lastReply()', async () => {
     const message = await failureOf(
       multiturnExpect(42 as unknown as string).toSatisfy('is a number')
